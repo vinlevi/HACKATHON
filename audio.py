@@ -1,43 +1,48 @@
 import wave
 import numpy as np
 import sounddevice as sd
-
-taxaAmostragem = 44100
+taxa_amostragem = 16000  # Padrão ideal para fala / Whisper
 canais = 1
-blocos = []  #guarda o pedaço de cada audio ok
-
+blocos = []
 def callback(indata, frames, time, status):
     if status:
-        print("Aviso:", status)
+        print(f"\nAviso do stream: {status}")
     blocos.append(indata.copy())
 
+def gravar_ate_enter(caminho_wav="gravacao.wav"):
+    blocos.clear()
+    print("Fale agora... pressione ENTER para encerrar (ou Ctrl+C para cancelar).")
 
-print("Gravando... Pressione ENTER para parar.")
+    try:
+        with sd.InputStream(
+            samplerate=taxa_amostragem,
+            channels=canais,
+            dtype="float32",
+            callback=callback,
+        ):
+            input()
+    except KeyboardInterrupt:
+        print("\nGravação cancelada.")
+        return None
 
-with sd.InputStream(
-    samplerate=taxaAmostragem,
-    channels=canais,
-    dtype="float32",
-    callback=callback,
-):
-    input() 
+    if not blocos:
+        print("Nenhum bloco de áudio capturado.")
+        return None
 
-print("Gravação finalizada!")
-
-if blocos:
-    audio = np.concatenate(blocos, axis=0)
+    audio = np.concatenate(blocos, axis=0).squeeze()
+    # Verifica se há sinal mínimo (evita transcrever silêncio absoluto)
+    pico = float(np.max(np.abs(audio)))
+    if pico < 1e-4:
+        print("Aviso: o áudio parece estar em silêncio ou o microfone está muito baixo.")
 
     audio_int16 = (np.clip(audio, -1.0, 1.0) * 32767).astype(np.int16)
 
-    with wave.open("gravacao.wav", "wb") as wf:
+    with wave.open(caminho_wav, "wb") as wf:
         wf.setnchannels(canais)
-        wf.setsampwidth(2)  # 2 bytes = 16 bits
-        wf.setframerate(taxaAmostragem)
+        wf.setsampwidth(2)
+        wf.setframerate(taxa_amostragem)
         wf.writeframes(audio_int16.tobytes())
-
-    print("Salvo em gravacao.wav")
-
-    sd.play(audio, samplerate=taxaAmostragem)
-    sd.wait()
-else:
-    print("Nenhum áudio foi capturado.")
+    print(f"Áudio salvo em '{caminho_wav}' (pico: {pico:.4f}).")
+    return audio
+if __name__ == "__main__":
+    gravar_ate_enter()

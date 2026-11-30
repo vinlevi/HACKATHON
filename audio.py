@@ -6,11 +6,9 @@ taxaAmostragem = 44100
 canais = 1
 blocos = []  #guarda o pedaço de cada audio ok
 
-
 def callback(indata, frames, time, status):
     if status:
         print("Aviso:", status)
-    # .copy() é importante porque o buffer indata é reutilizado pelo sounddevice
     blocos.append(indata.copy())
 
 
@@ -22,11 +20,10 @@ with sd.InputStream(
     dtype="float32",
     callback=callback,
 ):
-    input()  # Fica esperando você apertar ENTER
+    input() 
 
 print("Gravação finalizada!")
 
-# Junta todos os pedaços em um único array de áudio
 if blocos:
     audio = np.concatenate(blocos, axis=0)
 

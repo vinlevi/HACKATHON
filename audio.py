@@ -46,3 +46,4 @@ def gravar_ate_enter(caminho_wav="gravacao.wav"):
     return audio
 if __name__ == "__main__":
     gravar_ate_enter()
+    

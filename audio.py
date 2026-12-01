@@ -57,6 +57,32 @@ def proximo_numero(pasta, prefixo=PREFIXO):
             numeros.append(int(sufixo))
     return max(numeros, default=0) + 1
 
+
+def gravar_audio():
+    """Grava, salva e retorna o caminho do áudio."""
+
+    PASTA.mkdir(exist_ok=True)
+
+    audio = gravar_ate_enter(device=DEVICE)
+
+    if audio is None:
+        return None
+
+    rms = float(np.sqrt(np.mean(audio ** 2)))
+
+    if rms < LIMITE_RMS:
+        print("Atenção: áudio muito baixo ou mudo.")
+
+    caminho = PASTA / f"{PREFIXO}{proximo_numero(PASTA)}.wav"
+
+    salvar_wav(audio, caminho)
+
+    print(f"Áudio salvo: {caminho}")
+    print(f"Duração: {len(audio) / TAXA:.1f} segundos")
+    print(f"RMS: {rms:.4f}")
+
+    return caminho
+
 def main():
     PASTA.mkdir(exist_ok=True)
     print(f"Os áudios serão salvos em '{PASTA}/'.")

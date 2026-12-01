@@ -26,7 +26,10 @@ def transcrever_audio(caminho_audio):
     segmentos, informacoes = modelo.transcribe(
         str(caminho),
         language=IDIOMA,
-        vad_filter=True
+        vad_filter=False,
+        beam_size=5,
+        temperature=0,
+        condition_on_previous_text=False
     )
 
     # Junta os segmentos em um único texto

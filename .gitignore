@@ -1,17 +1,13 @@
-# Gravações
+# Credenciais
+.env
+
+# Gravações e arquivos médicos
 gravacoes/
 *.wav
-
-# Tokens e informações privadas
-.env
+*.mp3
 
 # Python
 __pycache__/
 *.pyc
-
-# Ambientes virtuais
 .venv/
 venv/
-
-# Arquivos temporários
-*.log

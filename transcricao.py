@@ -1,0 +1,54 @@
+from faster_whisper import WhisperModel
+from pathlib import Path
+
+# Configuração do modelo
+MODELO = "small"
+IDIOMA = "pt"
+
+# Carrega o modelo uma única vez
+modelo = WhisperModel(
+    MODELO,
+    device="cpu",
+    compute_type="int8"
+)
+
+
+def transcrever_audio(caminho_audio):
+    """Transforma um arquivo de áudio em texto."""
+
+    caminho = Path(caminho_audio)
+
+    if not caminho.exists():
+        print("Arquivo de áudio não encontrado.")
+        return None
+
+    # Realiza a transcrição
+    segmentos, informacoes = modelo.transcribe(
+        str(caminho),
+        language=IDIOMA,
+        vad_filter=True
+    )
+
+    # Junta os segmentos em um único texto
+    texto = ""
+
+    for segmento in segmentos:
+        texto += segmento.text + " "
+
+    texto = texto.strip()
+
+    # Exibe o resultado
+    print("\n===== TRANSCRIÇÃO =====")
+    print(texto)
+
+    # Salva a transcrição em um arquivo TXT
+    caminho_txt = caminho.with_suffix(".txt")
+    caminho_txt.write_text(texto, encoding="utf-8")
+
+    print(f"\nTranscrição salva em: {caminho_txt}")
+
+    return texto
+
+
+if __name__ == "__main__":
+    transcrever_audio("gravacoes/audio_1.wav")

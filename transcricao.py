@@ -1,5 +1,5 @@
-from faster_whisper import WhisperModel
-from pathlib import Path
+from faster_whisper import WhisperModel  # Utilizar o modelo de reconhecimento de voz
+from pathlib import Path  # Faz trabalhar com caminhos de arquivos e verificar se eles existem
 
 # Configuração do modelo
 MODELO = "small"

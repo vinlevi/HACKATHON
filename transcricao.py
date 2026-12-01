@@ -9,7 +9,6 @@ IDIOMA = "pt"          # None = detectar automaticamente
 VAD_FILTER = True      # ignora trechos de silêncio (reduz texto inventado); teste False se cortar fala baixa
 # O modelo só é carregado na primeira transcrição, e depois é reaproveitado
 _modelo = None
-
 def obter_modelo():
     """Carrega o modelo Whisper uma única vez, na primeira vez que for necessário."""
     global _modelo
@@ -18,9 +17,9 @@ def obter_modelo():
         _modelo = WhisperModel(MODELO, device="cpu", compute_type="int8")
     return _modelo
 
+
 def carregar_wav(caminho):
     """Lê um WAV 16 kHz, mono, 16 bits (o formato do gravador) direto para um array float32.
-
     Assim o faster-whisper não precisa decodificar o arquivo com a biblioteca 'av'.
     Retorna None se o WAV tiver outro formato; nesse caso o caminho do arquivo é usado.
     """
@@ -77,16 +76,16 @@ def transcrever_audio(caminho_audio):
     ]
 
     texto = " ".join(seg["texto"] for seg in segmentos).strip()
+
     print("\n===== TRANSCRIÇÃO =====")
     print(texto if texto else "(nenhuma fala detectada)")
+
     # Salva a transcrição em um arquivo TXT ao lado do áudio
     caminho_txt = caminho.with_suffix(".txt")
     caminho_txt.write_text(texto, encoding="utf-8")
 
     print(f"\nTranscrição salva em: {caminho_txt}")
-
     return {"texto": texto, "segmentos": segmentos}
-
 if __name__ == "__main__":
     # Uso: python transcricao.py gravacoes/audio_2.wav
     # Sem argumento, transcreve o audio_1.wav

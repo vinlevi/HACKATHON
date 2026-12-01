@@ -1,10 +1,9 @@
 from audio import gravar_audio
-from transcricao import transcrever_audio
-
-
+from transcricao import obter_modelo, transcrever_audio
 def main():
     print("===== ANFAST =====")
-
+    # Carrega o Whisper agora(OBS******* IA OFFLINE)
+    obter_modelo()
     while True:
         comando = input(
             "\nENTER = iniciar gravação | digite 'sair' para fechar: "
@@ -15,7 +14,7 @@ def main():
             break
 
         if comando != "":
-            print("Comando inválido.")
+            print("Comando inválido. Use ENTER ou 'sair'.")
             continue
 
         # 1. Grava o áudio
@@ -26,10 +25,10 @@ def main():
 
         # 2. Transcreve o áudio
         texto = transcrever_audio(caminho_audio)
-
         if texto is None:
             print("Não foi possível realizar a transcrição.")
-
-
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except KeyboardInterrupt:
+        print("\nEncerrado.")

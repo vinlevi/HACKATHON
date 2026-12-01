@@ -5,6 +5,7 @@
 gravacoes/
 *.wav
 *.mp3
+*.txt
 
 # Python
 __pycache__/

@@ -1,3 +1,17 @@
+# Gravações
 gravacoes/
 *.wav
+
+# Tokens e informações privadas
+.env
+
+# Python
 __pycache__/
+*.pyc
+
+# Ambientes virtuais
+.venv/
+venv/
+
+# Arquivos temporários
+*.log

@@ -8,7 +8,6 @@ PASTA = Path("gravacoes")
 PREFIXO = "audio_"
 LIMITE_RMS = 1e-3     # só gera aviso; ajuste depois de medir o seu microfone
 DEVICE = None         # None = microfone padrão; use sd.query_devices() para listar
-
 def gravar_ate_enter(device=None):
     """Grava do microfone até o usuário apertar ENTER. Retorna array float32 ou None."""
     blocos, avisos = [], []
@@ -38,6 +37,7 @@ def gravar_ate_enter(device=None):
     if not blocos:
         print("Nenhum áudio capturado.")
         return None
+
     return np.concatenate(blocos, axis=0).squeeze()
 
 def salvar_wav(audio, caminho):
@@ -57,34 +57,25 @@ def proximo_numero(pasta, prefixo=PREFIXO):
             numeros.append(int(sufixo))
     return max(numeros, default=0) + 1
 
-
 def gravar_audio():
-    """Grava, salva e retorna o caminho do áudio."""
-
+    """Grava, salva e retorna o caminho do arquivo (ou None se não houve gravação)."""
     PASTA.mkdir(exist_ok=True)
 
     audio = gravar_ate_enter(device=DEVICE)
-
     if audio is None:
         return None
 
     rms = float(np.sqrt(np.mean(audio ** 2)))
-
     if rms < LIMITE_RMS:
-        print("Atenção: áudio muito baixo ou mudo.")
+        print(f"Atenção: áudio muito baixo ou mudo (RMS: {rms:.5f}). Salvando mesmo assim.")
 
     caminho = PASTA / f"{PREFIXO}{proximo_numero(PASTA)}.wav"
-
     salvar_wav(audio, caminho)
 
-    print(f"Áudio salvo: {caminho}")
-    print(f"Duração: {len(audio) / TAXA:.1f} segundos")
-    print(f"RMS: {rms:.4f}")
-
+    print(f"Salvo: {caminho} ({len(audio) / TAXA:.1f}s, RMS: {rms:.4f})")
     return caminho
 
 def main():
-    PASTA.mkdir(exist_ok=True)
     print(f"Os áudios serão salvos em '{PASTA}/'.")
 
     while True:
@@ -96,19 +87,10 @@ def main():
             print("Comando inválido. Use ENTER ou 'sair'.")
             continue
 
-        audio = gravar_ate_enter(device=DEVICE)
-        if audio is None:
-            continue
-
-        rms = float(np.sqrt(np.mean(audio ** 2)))
-        if rms < LIMITE_RMS:
-            print(f"Atenção: áudio muito baixo ou mudo (RMS: {rms:.5f}). Salvando mesmo assim.")
-
-        caminho = PASTA / f"{PREFIXO}{proximo_numero(PASTA)}.wav"
-        salvar_wav(audio, caminho)
-        print(f"Salvo: {caminho} ({len(audio) / TAXA:.1f}s, RMS: {rms:.4f})")
+        gravar_audio()
 if __name__ == "__main__":
     try:
         main()
     except KeyboardInterrupt:
         print("\nEncerrado.")
+#teste versao

@@ -3,9 +3,12 @@ Telas: Início, Pacientes e Detalhe da anamnese.
 Rodar:  python main.py
 """
 import tkinter as tk
-from tkinter import messagebox
 from pathlib import Path
+
+import api
+from pacientes import PACIENTES
 from tela_gravacao import TelaGravacao
+from tela_salvar import TelaSalvarAnamnese
 
 ASSETS = Path(__file__).parent / "assets"
 
@@ -18,38 +21,6 @@ LINHA = "#E4DCDC"
 FUNDO = "#F5F1F0"
 FONTE = "Segoe UI"
 LARGURA, ALTURA = 400, 680
-
-# ---------- Dados de exemplo (troque pelo seu backend/banco) ----------
-PACIENTES = [
-    {
-        "nome": "Victor Gabriel Gomes Oliveira", "iniciais": "VG", "data": "26/11/2026",
-        "queixa": "Dor abdominal após as refeições",
-        "sexo": "Masculino", "idade": 19, "alergias": "Nenhuma conhecida",
-        "hda": "Dor em queimação no epigástrio, 30 min após comer. Melhora com jejum.",
-        "antecedentes": "Gastrite há 2 anos.",
-        "medicamentos": "Omeprazol 20 mg",
-        "habitos": "Não fuma. Café 3x ao dia.",
-    },
-    {
-        "nome": "Vinicius Levi Campos Oliveira", "iniciais": "V"
-        "L", "data": "25/11/2026",
-        "queixa": "Tosse seca e cansaço",
-        "sexo": "Feminino", "idade": 19, "alergias": "Penicilina",
-        "hda": "Dor no cu a dez dias, piora à noite. Cansaço aos médios esforços.",
-        "antecedentes": "Asma na infância.",
-        "medicamentos": "Nenhum",
-        "habitos": "Ex-fumante. Sedentário.",
-    },
-    {
-        "nome": "Arthur Maciel", "iniciais": "MD", "data": "24/11/2026",
-        "queixa": "Dor de cabeça há 3 dias",
-        "sexo": "Feminino", "idade": 58, "alergias": "Dipirona",
-        "hda": "Dor pulsátil, mais forte pela manhã, sem febre. Piora com luz forte. Nega trauma.",
-        "antecedentes": "Hipertensão e diabetes tipo 2.",
-        "medicamentos": "Losartana 50 mg, metformina 850 mg",
-        "habitos": "Não fuma. Caminha 2x por semana.",
-    },
-]
 
 PLACEHOLDER = "Buscar paciente pelo nome"
 
@@ -106,6 +77,36 @@ def clicavel(widget, comando):
         clicavel(filho, comando)
 
 
+class AreaRolavel(tk.Frame):
+    """Área com barra de rolagem. Coloque os widgets dentro de .interno"""
+
+    def __init__(self, pai, bg="white"):
+        super().__init__(pai, bg=bg)
+        self.canvas = tk.Canvas(self, bg=bg, highlightthickness=0)
+        self.barra = tk.Scrollbar(self, orient="vertical", command=self.canvas.yview)
+        self.interno = tk.Frame(self.canvas, bg=bg)
+        self.janela = self.canvas.create_window((0, 0), window=self.interno, anchor="nw")
+        self.canvas.configure(yscrollcommand=self.barra.set)
+        self.barra.pack(side="right", fill="y")
+        self.canvas.pack(side="left", fill="both", expand=True)
+        self.interno.bind("<Configure>", lambda e: self.canvas.configure(
+            scrollregion=self.canvas.bbox("all")))
+        self.canvas.bind("<Configure>", lambda e: self.canvas.itemconfigure(
+            self.janela, width=e.width))
+        self.bind_all("<MouseWheel>", self._roda)
+        self.bind("<Destroy>", lambda e: self.unbind_all("<MouseWheel>")
+                  if e.widget is self else None)
+
+    def _roda(self, evento):
+        try:
+            if evento.widget.winfo_toplevel() is not self.winfo_toplevel():
+                return
+            if self.interno.winfo_height() > self.canvas.winfo_height():
+                self.canvas.yview_scroll(-1 if evento.delta > 0 else 1, "units")
+        except tk.TclError:
+            pass
+
+
 # ---------- Aplicativo ----------
 class App(tk.Tk):
     def __init__(self):
@@ -140,12 +141,18 @@ class App(tk.Tk):
             self.tela_detalhe(paciente)
 
     def comecar_anamnese(self):
+        """Abre a janela de gravação (Iniciar gravação -> Finalizar anamnese)."""
+        TelaGravacao(
+            self,
+            ao_iniciar=api.iniciar_gravacao,        # back end começa a gravar
+            ao_parar=api.parar_e_transcrever,       # back end para e transcreve
+            ao_concluir=self.receber_transcricao,   # recebe o resultado
+        )
 
-        TelaGravacao(self,
-        iniciar_gravacao=self.iniciar_gravacao,
-        finalizar_gravacao=self.finalizar_gravacao,
-        cancelar_gravacao=self.cancelar_gravacao
-    )
+    def receber_transcricao(self, resultado):
+        """Depois da gravação: pergunta se é a 1ª consulta, pede o nome e salva."""
+        TelaSalvarAnamnese(self, str(resultado),
+                           ao_salvar=lambda paciente: self.ir("detalhe", paciente))
 
     # ----- cabeçalho -----
     def cabecalho(self, ativo):
@@ -194,12 +201,11 @@ class App(tk.Tk):
     # ----- tela 2: pacientes -----
     def tela_pacientes(self):
         self.cabecalho("pacientes")
-        corpo = tk.Frame(self.container, bg="white")
-        corpo.pack(fill="both", expand=True, padx=20)
-
-        # botão fixo no rodapé
+        # botão fixo no rodapé (empacotado antes para nunca ser espremido)
         rodape = botao(self.container, "Começar anamnese", self.comecar_anamnese, largura=360)
         rodape.pack(side="bottom", pady=(0, 20))
+        corpo = tk.Frame(self.container, bg="white")
+        corpo.pack(fill="both", expand=True, padx=20)
 
         tk.Label(corpo, text="Pacientes", font=(FONTE, 20, "bold"), fg=ESCURO,
                  bg="white").pack(anchor="w", pady=(8, 0))
@@ -217,8 +223,9 @@ class App(tk.Tk):
         if self.busca:
             entrada.config(fg=ESCURO)
 
-        lista = tk.Frame(corpo, bg="white")
-        lista.pack(fill="x")
+        area = AreaRolavel(corpo)
+        area.pack(fill="both", expand=True)
+        lista = area.interno
 
         def atualizar(_=None):
             texto = entrada.get()
@@ -271,8 +278,9 @@ class App(tk.Tk):
     # ----- tela 3: detalhe -----
     def tela_detalhe(self, p):
         self.cabecalho("pacientes")
-        corpo = tk.Frame(self.container, bg="white")
-        corpo.pack(fill="both", expand=True, padx=20)
+        area = AreaRolavel(self.container)
+        area.pack(fill="both", expand=True, padx=(20, 6))
+        corpo = area.interno
 
         voltar = tk.Label(corpo, text="Voltar aos pacientes", font=(FONTE, 9, "bold"),
                           fg=VERMELHO, bg="white")
@@ -284,31 +292,52 @@ class App(tk.Tk):
         avatar(topo, p["iniciais"], 56).pack(side="left", anchor="n")
         info = tk.Frame(topo, bg="white")
         info.pack(side="left", padx=14, anchor="n")
+        partes = [p["sexo"]] if p.get("sexo") else []
+        if p.get("idade"):
+            partes.append(f'{p["idade"]} anos')
+        perfil = ", ".join(partes)
+        subtitulo = (perfil + ". " if perfil else "") + f'Anamnese de {p["data"]}'
         tk.Label(info, text=p["nome"], font=(FONTE, 15, "bold"), fg=ESCURO, bg="white",
-                 wraplength=270, justify="left").pack(anchor="w")
-        tk.Label(info, text=f'{p["sexo"]}, {p["idade"]} anos. Anamnese de {p["data"]}',
-                 font=(FONTE, 9), fg=CINZA, bg="white", wraplength=270,
-                 justify="left").pack(anchor="w")
+                 wraplength=250, justify="left").pack(anchor="w")
+        tk.Label(info, text=subtitulo, font=(FONTE, 9), fg=CINZA, bg="white",
+                 wraplength=250, justify="left").pack(anchor="w")
 
-        alerta = tk.Frame(corpo, bg=ROSA)
-        alerta.pack(fill="x", pady=(0, 6))
-        tk.Frame(alerta, bg=VERMELHO, width=4).pack(side="left", fill="y")
-        tk.Label(alerta, text="Alergias:", font=(FONTE, 10, "bold"), fg=VERMELHO,
-                 bg=ROSA).pack(side="left", padx=(10, 4), pady=10)
-        tk.Label(alerta, text=p["alergias"], font=(FONTE, 10), fg=ESCURO,
-                 bg=ROSA).pack(side="left", pady=10)
+        if p.get("alergias"):
+            alerta = tk.Frame(corpo, bg=ROSA)
+            alerta.pack(fill="x", pady=(0, 6))
+            tk.Frame(alerta, bg=VERMELHO, width=4).pack(side="left", fill="y")
+            tk.Label(alerta, text="Alergias:", font=(FONTE, 10, "bold"), fg=VERMELHO,
+                     bg=ROSA).pack(side="left", padx=(10, 4), pady=10)
+            tk.Label(alerta, text=p["alergias"], font=(FONTE, 10), fg=ESCURO,
+                     bg=ROSA).pack(side="left", pady=10)
 
-        secoes = [("Queixa principal", p["queixa"]),
-                  ("História da doença atual", p["hda"]),
-                  ("Antecedentes", p["antecedentes"]),
-                  ("Medicamentos em uso", p["medicamentos"]),
-                  ("Hábitos de vida", p["habitos"])]
+        secoes = [("Queixa principal", p.get("queixa")),
+                  ("História da doença atual", p.get("hda")),
+                  ("Antecedentes", p.get("antecedentes")),
+                  ("Medicamentos em uso", p.get("medicamentos")),
+                  ("Hábitos de vida", p.get("habitos"))]
         for titulo, texto in secoes:
+            if not texto:
+                continue
             tk.Frame(corpo, bg=LINHA, height=1).pack(fill="x", pady=(8, 6))
             tk.Label(corpo, text=titulo, font=(FONTE, 10, "bold"), fg=VERMELHO,
                      bg="white").pack(anchor="w")
             tk.Label(corpo, text=texto, font=(FONTE, 10), fg=ESCURO, bg="white",
-                     wraplength=350, justify="left").pack(anchor="w")
+                     wraplength=320, justify="left").pack(anchor="w")
+
+        consultas = p.get("consultas", [])
+        if consultas:
+            tk.Frame(corpo, bg=LINHA, height=1).pack(fill="x", pady=(14, 8))
+            tk.Label(corpo, text="Consultas gravadas", font=(FONTE, 12, "bold"), fg=ESCURO,
+                     bg="white").pack(anchor="w")
+            for c in consultas:
+                caixa = tk.Frame(corpo, bg=ROSA)
+                caixa.pack(fill="x", pady=(8, 0))
+                tk.Label(caixa, text=f'Consulta de {c["data"]}', font=(FONTE, 10, "bold"),
+                         fg=VERMELHO, bg=ROSA).pack(anchor="w", padx=10, pady=(8, 2))
+                tk.Label(caixa, text=c["transcricao"], font=(FONTE, 10), fg=ESCURO, bg=ROSA,
+                         wraplength=300, justify="left").pack(anchor="w", padx=10, pady=(0, 10))
+        tk.Frame(corpo, bg="white", height=20).pack()
 
 
 if __name__ == "__main__":

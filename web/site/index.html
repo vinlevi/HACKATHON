@@ -1,0 +1,195 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AnFast – Relatório de consulta com IA</title>
+<style>
+  :root { --verm:#C8282E; --rosa:#FBE9E9; --escuro:#222; --cinza:#6B6B6B; --linha:#E4DCDC; }
+  * { box-sizing:border-box; }
+  body { margin:0; min-height:100vh; display:flex; flex-direction:column; font-family:"Segoe UI",system-ui,sans-serif; color:var(--escuro); background:#fff; }
+  .wrap { width:100%; max-width:1120px; margin:0 auto; padding:0 24px; }
+  header { border-bottom:1px solid var(--linha); }
+  header .wrap { display:flex; justify-content:space-between; align-items:center; height:64px; }
+  .logo { font-size:24px; font-weight:700; } .logo span { color:var(--verm); }
+  .tag { font-size:13px; font-weight:600; color:var(--verm); background:var(--rosa); padding:4px 12px; border-radius:999px; }
+  .hero { background:linear-gradient(180deg,#fff 0%,var(--rosa) 100%); padding:56px 0 64px; }
+  .hero .wrap { display:grid; grid-template-columns:1fr 1fr; gap:48px; align-items:start; }
+  h1 { margin:0 0 14px; font-size:clamp(30px,4.2vw,46px); line-height:1.1; } h1 span { color:var(--verm); }
+  .sub { color:var(--cinza); font-size:18px; line-height:1.55; margin:0 0 24px; }
+  .botoes { display:flex; gap:12px; flex-wrap:wrap; }
+  button { flex:1; min-width:210px; font:inherit; font-weight:600; font-size:16px; padding:15px 18px; border-radius:12px; cursor:pointer; border:2px solid var(--verm); }
+  .p { background:var(--verm); color:#fff; } .s { background:#fff; color:var(--verm); }
+  button:disabled { opacity:.5; cursor:default; }
+  .aviso { background:#fff; border-left:4px solid var(--verm); padding:10px 14px; font-size:14px; border-radius:4px; margin-top:20px; color:var(--cinza); }
+  #rec { margin-top:20px; display:none; } #tempo { font-size:34px; font-weight:700; } #pt { color:var(--verm); font-size:14px; }
+  #status { color:var(--cinza); min-height:22px; margin-top:14px; }
+  #erro { color:var(--verm); font-weight:600; margin-top:8px; }
+  .card { background:#fff; border:1px solid var(--linha); border-radius:16px; padding:24px; box-shadow:0 10px 30px rgba(200,40,46,.10); min-height:320px; }
+  #vazio h2 { margin:0 0 6px; font-size:20px; } #vazio p { color:var(--cinza); margin:0 0 18px; line-height:1.5; }
+  .chips { display:flex; flex-wrap:wrap; gap:8px; } .chips span { background:var(--rosa); color:var(--verm); font-weight:600; font-size:14px; padding:6px 14px; border-radius:999px; }
+  .linhas div { height:10px; background:#F1EBEB; border-radius:6px; margin-top:12px; } .linhas div:nth-child(2) { width:80%; } .linhas div:nth-child(3) { width:60%; }
+  #res { display:none; } #res[style*="block"] + #vazio { display:none; }
+  #res h2 { margin:0 0 4px; font-size:20px; } .meta { color:var(--cinza); font-size:14px; margin-bottom:6px; }
+  .sec h3 { margin:16px 0 4px; font-size:15px; color:var(--verm); border-bottom:1px solid var(--linha); padding-bottom:4px; }
+  .sec ul { margin:6px 0 0; padding-left:20px; line-height:1.5; }
+  a.pdf { display:block; text-align:center; text-decoration:none; margin-top:20px; padding:14px; border-radius:12px; background:var(--verm); color:#fff; font-weight:600; }
+  details { margin-top:16px; color:var(--cinza); } details p { white-space:pre-wrap; line-height:1.5; }
+  .passos .wrap { display:grid; grid-template-columns:repeat(3,1fr); gap:20px; padding-top:48px; padding-bottom:48px; }
+  .passo { border:1px solid var(--linha); border-radius:14px; padding:20px; }
+  .passo b { display:inline-flex; width:32px; height:32px; align-items:center; justify-content:center; background:var(--verm); color:#fff; border-radius:50%; margin-bottom:10px; }
+  .passo h3 { margin:0 0 6px; font-size:17px; } .passo p { margin:0; color:var(--cinza); line-height:1.5; }
+  footer { margin-top:auto; border-top:1px solid var(--linha); padding:20px 0; color:var(--cinza); font-size:13px; text-align:center; }
+  @media (max-width:860px) { .hero { padding:32px 0 40px; } .hero .wrap, .passos .wrap { grid-template-columns:1fr; gap:24px; } }
+</style>
+</head>
+<body>
+<header><div class="wrap"><div class="logo">An<span>Fast</span></div><span class="tag">Protótipo</span></div></header>
+
+<section class="hero"><div class="wrap">
+  <div>
+    <h1>Agilizando consultas e <span>economizando tempo</span></h1>
+    <p class="sub">Grave a conversa entre médico e paciente e receba um rascunho de relatório no padrão SOAP, pronto para revisão e download em PDF.</p>
+    <div class="botoes">
+      <button id="btn" class="p">Gravar consulta</button>
+      <button id="exemplo" class="s">Testar com consulta de exemplo</button>
+    </div>
+    <div id="rec"><div id="tempo">00:00</div><div id="pt">● Gravando…</div></div>
+    <div id="status"></div>
+    <div id="erro"></div>
+    <div class="aviso">Protótipo de demonstração: use apenas conversas simuladas. Não grave dados de pacientes reais.</div>
+  </div>
+
+  <div class="card">
+    <section id="res">
+      <h2 id="paciente"></h2>
+      <div class="meta" id="meta"></div>
+      <div class="meta">Rascunho gerado por IA, para revisão do médico.</div>
+      <div id="secoes"></div>
+      <a id="pdf" class="pdf" href="#">Baixar PDF</a>
+      <details><summary>Ver transcrição</summary><p id="transcricao"></p></details>
+    </section>
+    <div id="vazio">
+      <h2>Seu relatório aparece aqui</h2>
+      <p>Grave uma consulta ou use o exemplo para ver o resultado organizado em quatro partes.</p>
+      <div class="chips"><span>Subjetivo</span><span>Objetivo</span><span>Avaliação</span><span>Plano</span></div>
+      <div class="linhas"><div></div><div></div><div></div></div>
+    </div>
+  </div>
+</div></section>
+
+<section class="passos"><div class="wrap">
+  <div class="passo"><b>1</b><h3>Grave a consulta</h3><p>Pelo microfone do navegador, ou use a consulta de exemplo sem permitir nada.</p></div>
+  <div class="passo"><b>2</b><h3>A IA transcreve</h3><p>A fala vira texto e a IA separa o que foi dito pelo paciente e pelo médico.</p></div>
+  <div class="passo"><b>3</b><h3>Revise e baixe</h3><p>O rascunho SOAP aparece na tela e pode ser baixado em PDF.</p></div>
+</div></section>
+
+<footer>AnFast · protótipo de demonstração · o relatório é um rascunho e deve ser revisado por um médico</footer>
+
+<script>
+const $ = id => document.getElementById(id);
+const LIMITE_S = 170;                       // a API aceita até 180 s
+const SECOES = [["subjetivo","Subjetivo"],["objetivo","Objetivo"],["avaliacao","Avaliação"],["plano","Plano"]];
+let gravador, trechos = [], fluxo, t0, relogio, gravando = false;
+
+function status(t){ $("status").textContent = t; }
+function erro(t){ $("erro").textContent = t || ""; }
+function ocupado(v){ $("btn").disabled = v; $("exemplo").disabled = v; }
+
+// ---------- gravação ----------
+async function iniciar(){
+  erro(""); $("res").style.display = "none";
+  try { fluxo = await navigator.mediaDevices.getUserMedia({audio:true}); }
+  catch { erro("Não foi possível usar o microfone. Use a consulta de exemplo."); return; }
+  const tipo = ["audio/webm;codecs=opus","audio/webm","audio/mp4","audio/ogg"].find(t => MediaRecorder.isTypeSupported(t));
+  gravador = new MediaRecorder(fluxo, tipo ? {mimeType:tipo} : undefined);
+  trechos = [];
+  gravador.ondataavailable = e => e.data.size && trechos.push(e.data);
+  gravador.onstop = finalizar;
+  gravador.start();
+  gravando = true; t0 = Date.now();
+  $("btn").textContent = "Finalizar e gerar relatório"; $("exemplo").disabled = true;
+  $("rec").style.display = "block";
+  relogio = setInterval(() => {
+    const s = Math.floor((Date.now() - t0) / 1000);
+    $("tempo").textContent = String(Math.floor(s/60)).padStart(2,"0") + ":" + String(s%60).padStart(2,"0");
+    if (s >= LIMITE_S) parar();
+  }, 250);
+}
+function parar(){
+  if (!gravando) return;
+  gravando = false; clearInterval(relogio);
+  gravador.stop(); fluxo.getTracks().forEach(t => t.stop());
+  $("rec").style.display = "none";
+}
+async function finalizar(){
+  ocupado(true); $("btn").textContent = "Gravar consulta";
+  try {
+    status("Preparando o áudio…");
+    const wav = await paraWav16k(new Blob(trechos, {type: gravador.mimeType}));
+    status("Transcrevendo e gerando o relatório… isso pode levar alguns instantes.");
+    const fd = new FormData(); fd.append("audio", wav, "consulta.wav");
+    mostrar(await chamar("/consulta", {method:"POST", body:fd}));
+  } catch (e) { erro(e.message || "Algo deu errado."); status(""); }
+  ocupado(false);
+}
+
+// ---------- converte o áudio do navegador para WAV 16 kHz mono ----------
+async function paraWav16k(blob){
+  const ctx = new (window.AudioContext || window.webkitAudioContext)();
+  const audio = await ctx.decodeAudioData(await blob.arrayBuffer());
+  ctx.close();
+  const off = new OfflineAudioContext(1, Math.max(1, Math.ceil(audio.duration * 16000)), 16000);
+  const src = off.createBufferSource(); src.buffer = audio; src.connect(off.destination); src.start();
+  return codificarWav((await off.startRendering()).getChannelData(0), 16000);
+}
+function codificarWav(f32, taxa){
+  const n = f32.length, b = new ArrayBuffer(44 + n*2), v = new DataView(b);
+  const txt = (o, s) => [...s].forEach((c, i) => v.setUint8(o+i, c.charCodeAt(0)));
+  txt(0,"RIFF"); v.setUint32(4, 36+n*2, true); txt(8,"WAVE"); txt(12,"fmt ");
+  v.setUint32(16,16,true); v.setUint16(20,1,true); v.setUint16(22,1,true);
+  v.setUint32(24,taxa,true); v.setUint32(28,taxa*2,true); v.setUint16(32,2,true); v.setUint16(34,16,true);
+  txt(36,"data"); v.setUint32(40, n*2, true);
+  for (let i = 0; i < n; i++){ const x = Math.max(-1, Math.min(1, f32[i])); v.setInt16(44+i*2, x < 0 ? x*0x8000 : x*0x7fff, true); }
+  return new Blob([b], {type:"audio/wav"});
+}
+
+// ---------- API ----------
+async function chamar(url, opcoes){
+  let r;
+  try { r = await fetch(url, opcoes); } catch { throw new Error("Não foi possível falar com o servidor."); }
+  const dados = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(dados.detail || "Erro no servidor (" + r.status + ").");
+  return dados;
+}
+async function usarExemplo(){
+  erro(""); $("res").style.display = "none"; ocupado(true); status("Carregando exemplo…");
+  try { mostrar(await chamar("/exemplo")); } catch (e) { erro(e.message); status(""); }
+  ocupado(false);
+}
+
+// ---------- resultado (textContent: nunca interpreta o texto como HTML) ----------
+function mostrar(d){
+  const r = d.relatorio;
+  $("paciente").textContent = "Paciente: " + (r.paciente || "Não informado");
+  const quando = new Date(d.gerado_em);
+  $("meta").textContent = quando.toLocaleDateString("pt-BR") + " às " + quando.toLocaleTimeString("pt-BR", {hour:"2-digit", minute:"2-digit"}) + (d.exemplo ? " · consulta de exemplo" : "");
+  const alvo = $("secoes"); alvo.replaceChildren();
+  for (const [chave, titulo] of SECOES){
+    const sec = document.createElement("div"); sec.className = "sec";
+    const h = document.createElement("h3"); h.textContent = titulo;
+    const ul = document.createElement("ul");
+    for (const item of r[chave] || []){ const li = document.createElement("li"); li.textContent = item; ul.append(li); }
+    sec.append(h, ul); alvo.append(sec);
+  }
+  $("pdf").href = d.pdf_url;
+  $("transcricao").textContent = d.transcricao.texto;
+  status(""); $("res").style.display = "block";
+  $("res").scrollIntoView({behavior:"smooth"});
+}
+
+$("btn").onclick = () => gravando ? parar() : iniciar();
+$("exemplo").onclick = usarExemplo;
+</script>
+</body>
+</html>

@@ -9,9 +9,8 @@ try:
     load_dotenv()
 except ImportError:
     pass
-
 MODELO = "claude-sonnet-5-5"   # pode trocar por "claude-haiku-5-5" (mais rápido e barato)
-MAX_TOKENS = 1500
+MAX_TOKENS = 2500
 
 SECOES = ["subjetivo", "objetivo", "avaliacao", "plano"]
 TITULOS = {
@@ -20,7 +19,6 @@ TITULOS = {
     "avaliacao": "AVALIAÇÃO",
     "plano": "PLANO",
 }
-
 AVISO = "RASCUNHO para revisão do médico. Gerado automaticamente a partir da transcrição."
 
 PROMPT_SISTEMA = """Você organiza a transcrição de uma consulta médica em um rascunho de relatório no formato SOAP, em português do Brasil. O rascunho será revisado e validado por um médico.
@@ -50,13 +48,15 @@ def _extrair_texto(transcricao):
     return str(transcricao or "").strip()
 
 def _ler_json(resposta):
-    """Converte a resposta do modelo em dicionário, tolerando cercas de código."""
-    texto = resposta.strip()
-    if texto.startswith("```"):
-        texto = texto.strip("`")
-        if texto.lower().startswith("json"):
-            texto = texto[4:]
-    dados = json.loads(texto.strip())
+    """Converte a resposta do modelo em dicionário, tolerando texto ou cercas de código ao redor."""
+    inicio = resposta.find("{")
+    fim = resposta.rfind("}")
+    if inicio == -1 or fim <= inicio:
+        raise ValueError("a resposta não contém um JSON")
+
+    dados = json.loads(resposta[inicio:fim + 1])
+    if not isinstance(dados, dict):
+        raise ValueError("o JSON não é um objeto")
 
     relatorio = {}
     for secao in SECOES:
@@ -83,6 +83,9 @@ def gerar_relatorio(transcricao):
 
     print("Gerando relatório...")
 
+    resposta = None
+    texto_resposta = ""
+
     try:
         cliente = anthropic.Anthropic()
         resposta = cliente.messages.create(
@@ -91,11 +94,21 @@ def gerar_relatorio(transcricao):
             system=PROMPT_SISTEMA,
             messages=[{"role": "user", "content": f"<transcricao>\n{texto}\n</transcricao>"}],
         )
-        return _ler_json(resposta.content[0].text)
+        # Junta apenas os blocos de texto (ignora outros tipos de bloco, se houver)
+        texto_resposta = "".join(
+            bloco.text
+            for bloco in resposta.content
+            if getattr(bloco, "type", "text") == "text" and hasattr(bloco, "text")
+        )
+        return _ler_json(texto_resposta)
     except anthropic.APIError as erro:
         print(f"Erro ao chamar a API: {erro}")
-    except (json.JSONDecodeError, AttributeError, IndexError):
-        print("A resposta do modelo não veio no formato esperado. Tente de novo.")
+    except (ValueError, TypeError, AttributeError, IndexError):
+        # json.JSONDecodeError também é um ValueError
+        print("A resposta do modelo não veio no formato esperado.")
+        print(f"Motivo de parada: {getattr(resposta, 'stop_reason', 'desconhecido')}")
+        print("Resposta recebida (para diagnóstico):")
+        print(texto_resposta[:1000] if texto_resposta else "(vazia)")
     return None
 
 def formatar_relatorio(relatorio):
@@ -123,6 +136,7 @@ if __name__ == "__main__":
         entrada = Path(sys.argv[1]).read_text(encoding="utf-8")
     else:
         entrada = CONSULTA_EXEMPLO
+
     relatorio = gerar_relatorio(entrada)
     if relatorio:
         print("\n" + formatar_relatorio(relatorio))

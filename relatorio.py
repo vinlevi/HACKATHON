@@ -1,14 +1,28 @@
 import json
 import os
 import sys
+from datetime import datetime
 from pathlib import Path
+from xml.sax.saxutils import escape
 import anthropic
+# Para gerar o PDF do relatório (pip install reportlab)
+try:
+    from reportlab.lib import colors
+    from reportlab.lib.pagesizes import A4
+    from reportlab.lib.styles import ParagraphStyle
+    from reportlab.lib.units import cm
+    from reportlab.platypus import HRFlowable, Paragraph, SimpleDocTemplate, Spacer
+    REPORTLAB_OK = True
+except ImportError:
+    REPORTLAB_OK = False
+
 # Se o python-dotenv estiver instalado, lê a chave de um arquivo .env (opcional)
 try:
     from dotenv import load_dotenv
     load_dotenv()
 except ImportError:
     pass
+
 MODELO = "claude-sonnet-5-5"   # pode trocar por "claude-haiku-5-5" (mais rápido e barato)
 MAX_TOKENS = 2500
 
@@ -19,7 +33,18 @@ TITULOS = {
     "avaliacao": "AVALIAÇÃO",
     "plano": "PLANO",
 }
+
 AVISO = "RASCUNHO para revisão do médico. Gerado automaticamente a partir da transcrição."
+
+# PDF: uma única família de fonte (Helvetica) em todo o documento; os títulos usam o negrito da mesma família
+FONTE = "Helvetica"
+FONTE_NEGRITO = "Helvetica-Bold"
+TITULOS_PDF = {
+    "subjetivo": "Subjetivo",
+    "objetivo": "Objetivo",
+    "avaliacao": "Avaliação",
+    "plano": "Plano",
+}
 
 PROMPT_SISTEMA = """Você organiza a transcrição de uma consulta médica em um rascunho de relatório no formato SOAP, em português do Brasil. O rascunho será revisado e validado por um médico.
 
@@ -120,9 +145,65 @@ def formatar_relatorio(relatorio):
         linhas.append("")
     return "\n".join(linhas).strip()
 
+def _texto_pdf(texto):
+    """Prepara o texto para o PDF: troca símbolos que a fonte padrão não tem e protege caracteres especiais."""
+    trocas = {"≥": ">=", "≤": "<=", "→": "->", "←": "<-", "−": "-", "≈": "~"}
+    for antigo, novo in trocas.items():
+        texto = texto.replace(antigo, novo)
+    # A fonte padrão cobre o alfabeto do português (acentos, °, etc.); o que sobrar vira "?"
+    texto = texto.encode("cp1252", errors="replace").decode("cp1252")
+    return escape(texto)
+
+def _gerar_pdf(relatorio, caminho_pdf, nome_audio=None):
+    cinza = colors.HexColor("#555555")
+
+    estilo_titulo = ParagraphStyle("titulo", fontName=FONTE_NEGRITO, fontSize=18, leading=22, spaceAfter=4)
+    estilo_info = ParagraphStyle("info", fontName=FONTE, fontSize=9, leading=12, textColor=cinza)
+    estilo_aviso = ParagraphStyle(
+        "aviso", fontName=FONTE, fontSize=10, leading=13, textColor=cinza,
+        borderColor=cinza, borderWidth=0.8, borderPadding=6, spaceBefore=12, spaceAfter=14,
+    )
+    estilo_secao = ParagraphStyle("secao", fontName=FONTE_NEGRITO, fontSize=13, leading=16, spaceBefore=14, spaceAfter=2)
+    estilo_item = ParagraphStyle("item", fontName=FONTE, fontSize=11, leading=15, leftIndent=14, bulletIndent=2, spaceAfter=3)
+
+    info = f"Gerado em {datetime.now():%d/%m/%Y às %H:%M}"
+    if nome_audio:
+        info += f"  |  Gravação: {nome_audio}"
+
+    historia = [
+        Paragraph("Relatório da Consulta", estilo_titulo),
+        Paragraph(_texto_pdf(info), estilo_info),
+        Paragraph(_texto_pdf(AVISO), estilo_aviso),
+    ]
+
+    for secao in SECOES:
+        historia.append(Paragraph(_texto_pdf(TITULOS_PDF[secao]), estilo_secao))
+        historia.append(HRFlowable(width="100%", thickness=0.6, color=cinza, spaceBefore=1, spaceAfter=5))
+        for item in relatorio[secao]:
+            historia.append(Paragraph(_texto_pdf(item), estilo_item, bulletText="\u2022"))
+
+    documento = SimpleDocTemplate(
+        str(caminho_pdf),
+        pagesize=A4,
+        leftMargin=2.2 * cm, rightMargin=2.2 * cm, topMargin=2 * cm, bottomMargin=2 * cm,
+        title="Relatório da Consulta",
+        author="AnFast",
+    )
+    documento.build(historia)
+
 def salvar_relatorio(relatorio, caminho_audio):
-    """Salva o relatório ao lado do áudio (audio_1.wav -> audio_1_relatorio.txt)."""
+    """Salva o relatório em PDF ao lado do áudio (audio_1.wav -> audio_1_relatorio.pdf).
+
+    Se a biblioteca reportlab não estiver instalada, salva em .txt como reserva.
+    """
     caminho_audio = Path(caminho_audio)
+
+    if REPORTLAB_OK:
+        caminho = caminho_audio.with_name(caminho_audio.stem + "_relatorio.pdf")
+        _gerar_pdf(relatorio, caminho, caminho_audio.name)
+        return caminho
+
+    print("Biblioteca 'reportlab' não instalada: salvando o relatório em .txt. Para gerar PDF: pip install reportlab")
     caminho = caminho_audio.with_name(caminho_audio.stem + "_relatorio.txt")
     caminho.write_text(formatar_relatorio(relatorio), encoding="utf-8")
     return caminho

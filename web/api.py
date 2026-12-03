@@ -17,7 +17,7 @@ from contextlib import asynccontextmanager
 from datetime import datetime
 from pathlib import Path
 
-from fastapi import FastAPI, File, HTTPException, Request, UploadFile
+from fastapi import Body, FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
@@ -80,6 +80,7 @@ _trava_limites = threading.Lock()
 _acessos = {}                       # ip -> horários das últimas consultas
 _contagem_dia = {"dia": None, "n": 0}
 
+
 @asynccontextmanager
 async def ciclo_de_vida(app):
     obter_modelo()   # carrega o Whisper ao ligar o servidor, para a 1ª consulta não esperar
@@ -93,6 +94,7 @@ app.add_middleware(
     allow_methods=["GET", "POST"],
     allow_headers=["*"],
 )
+
 # ---------------------------------------------------------------------------
 # Funções auxiliares
 # ---------------------------------------------------------------------------
@@ -101,6 +103,7 @@ def _ip(request):
     if encaminhado:
         return encaminhado.split(",")[0].strip()
     return request.client.host if request.client else "desconhecido"
+
 
 def _verificar_limites(ip):
     """Trava de custo: limite por visitante (por hora) e limite total (por dia)."""
@@ -138,6 +141,7 @@ def _duracao_wav(caminho):
     except (wave.Error, EOFError, ZeroDivisionError):
         return None
 
+
 def _limpar_pdfs_antigos():
     limite = time.time() - VALIDADE_PDF_MIN * 60
     for arquivo in PASTA_PDFS.glob("*.pdf"):
@@ -147,14 +151,14 @@ def _limpar_pdfs_antigos():
         except OSError:
             pass
 
-def _salvar_pdf(relatorio_dict):
+def _salvar_pdf(relatorio_dict, agora=None):
     """Gera o PDF numa pasta temporária e devolve o id para baixar depois."""
     if not REPORTLAB_OK:
         raise HTTPException(500, "O servidor não tem a biblioteca reportlab instalada.")
     PASTA_PDFS.mkdir(exist_ok=True)
     _limpar_pdfs_antigos()
     id_pdf = uuid.uuid4().hex
-    gerar_pdf(relatorio_dict, PASTA_PDFS / f"{id_pdf}.pdf")
+    gerar_pdf(relatorio_dict, PASTA_PDFS / f"{id_pdf}.pdf", None, agora)
     return id_pdf
 
 def _resposta(id_pdf, transcricao, relatorio_dict, exemplo=False):
@@ -166,6 +170,7 @@ def _resposta(id_pdf, transcricao, relatorio_dict, exemplo=False):
         "relatorio": relatorio_dict,     # {"paciente", "subjetivo", "objetivo", "avaliacao", "plano"}
         "pdf_url": f"/pdf/{id_pdf}",
     }
+
 
 # ---------------------------------------------------------------------------
 # Rotas
@@ -179,12 +184,14 @@ def saude():
         "pdf_disponivel": REPORTLAB_OK,
     }
 
+
 @app.get("/exemplo")
 def exemplo():
     """Relatório de exemplo, sem gastar API. Serve para o botão 'Testar com consulta de exemplo'."""
     id_pdf = _salvar_pdf(EXEMPLO_RELATORIO)
     transcricao = {"texto": CONSULTA_EXEMPLO, "segmentos": []}
     return _resposta(id_pdf, transcricao, EXEMPLO_RELATORIO, exemplo=True)
+
 
 @app.post("/consulta")
 def consulta(request: Request, audio: UploadFile = File(...)):
@@ -240,6 +247,30 @@ def consulta(request: Request, audio: UploadFile = File(...)):
 
     return _resposta(id_pdf, transcricao, relatorio_dict)
 
+
+def _limpar_relatorio(dados):
+    """Confere e limita o relatório recebido do site (tamanho e formato)."""
+    if not isinstance(dados, dict):
+        raise HTTPException(422, "Relatório inválido.")
+    paciente = str(dados.get("paciente") or "").strip()[:120]
+    limpo = {"paciente": paciente or None}
+    for chave in ("subjetivo", "objetivo", "avaliacao", "plano"):
+        itens = dados.get(chave)
+        itens = itens if isinstance(itens, list) else []
+        limpo[chave] = [str(i).strip()[:500] for i in itens[:30] if str(i).strip()] or ["Não informado"]
+    return limpo
+
+
+@app.post("/pdf")
+def pdf_de_relatorio(corpo: dict = Body(...)):
+    """Gera o PDF de um relatório que já existe (registro de pacientes). Não usa Whisper nem a API paga."""
+    relatorio_dict = _limpar_relatorio(corpo.get("relatorio"))
+    try:
+        agora = datetime.fromisoformat(str(corpo.get("gerado_em")))
+    except ValueError:
+        agora = None
+    return {"pdf_url": f"/pdf/{_salvar_pdf(relatorio_dict, agora)}"}
+
 @app.get("/pdf/{id_pdf}")
 def baixar_pdf(id_pdf: str):
     """Baixa o PDF de um relatório gerado (fica disponível por um tempo limitado)."""
@@ -249,6 +280,7 @@ def baixar_pdf(id_pdf: str):
     if not caminho.exists():
         raise HTTPException(404, "PDF não encontrado ou expirado.")
     return FileResponse(caminho, media_type="application/pdf", filename="relatorio_consulta.pdf")
+
 # O site fica por último, para não "esconder" as rotas da API
 if PASTA_SITE.is_dir():
     app.mount("/", StaticFiles(directory=PASTA_SITE, html=True), name="site")

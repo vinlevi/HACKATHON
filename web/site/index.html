@@ -1,293 +1,277 @@
-"""API do AnFast: recebe o áudio da consulta e devolve a transcrição, o relatório SOAP e o PDF.
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AnFast – Relatório de consulta com IA</title>
+<style>
+  :root { --verm:#C8282E; --rosa:#FBE9E9; --escuro:#222; --cinza:#6B6B6B; --linha:#E4DCDC; }
+  * { box-sizing:border-box; }
+  body { margin:0; min-height:100vh; display:flex; flex-direction:column; font-family:"Segoe UI",system-ui,sans-serif; color:var(--escuro); background:#fff; }
+  .wrap { width:100%; max-width:1120px; margin:0 auto; padding:0 24px; }
+  header { border-bottom:1px solid var(--linha); }
+  header .wrap { display:flex; justify-content:space-between; align-items:center; height:64px; }
+  .logo { font-size:24px; font-weight:700; } .logo span { color:var(--verm); }
+  .tag { font-size:13px; font-weight:600; color:var(--verm); background:var(--rosa); padding:4px 12px; border-radius:999px; }
+  .hero { background:linear-gradient(180deg,#fff 0%,var(--rosa) 100%); padding:56px 0 64px; }
+  .hero .wrap { display:grid; grid-template-columns:1fr 1fr; gap:48px; align-items:start; }
+  h1 { margin:0 0 14px; font-size:clamp(30px,4.2vw,46px); line-height:1.1; } h1 span { color:var(--verm); }
+  .sub { color:var(--cinza); font-size:18px; line-height:1.55; margin:0 0 24px; }
+  .botoes { display:flex; gap:12px; flex-wrap:wrap; }
+  button { flex:1; min-width:210px; font:inherit; font-weight:600; font-size:16px; padding:15px 18px; border-radius:12px; cursor:pointer; border:2px solid var(--verm); }
+  .p { background:var(--verm); color:#fff; } .s { background:#fff; color:var(--verm); }
+  button:disabled { opacity:.5; cursor:default; }
+  .aviso { background:#fff; border-left:4px solid var(--verm); padding:10px 14px; font-size:14px; border-radius:4px; margin-top:20px; color:var(--cinza); }
+  #rec { margin-top:20px; display:none; } #tempo { font-size:34px; font-weight:700; } #pt { color:var(--verm); font-size:14px; }
+  #status { color:var(--cinza); min-height:22px; margin-top:14px; }
+  #erro { color:var(--verm); font-weight:600; margin-top:8px; }
+  .card { background:#fff; border:1px solid var(--linha); border-radius:16px; padding:24px; box-shadow:0 10px 30px rgba(200,40,46,.10); min-height:320px; }
+  #vazio h2 { margin:0 0 6px; font-size:20px; } #vazio p { color:var(--cinza); margin:0 0 18px; line-height:1.5; }
+  .chips { display:flex; flex-wrap:wrap; gap:8px; } .chips span { background:var(--rosa); color:var(--verm); font-weight:600; font-size:14px; padding:6px 14px; border-radius:999px; }
+  .linhas div { height:10px; background:#F1EBEB; border-radius:6px; margin-top:12px; } .linhas div:nth-child(2) { width:80%; } .linhas div:nth-child(3) { width:60%; }
+  #res { display:none; } #res[style*="block"] + #vazio { display:none; }
+  #res h2 { margin:0 0 4px; font-size:20px; } .meta { color:var(--cinza); font-size:14px; margin-bottom:6px; }
+  .sec h3 { margin:16px 0 4px; font-size:15px; color:var(--verm); border-bottom:1px solid var(--linha); padding-bottom:4px; }
+  .sec ul { margin:6px 0 0; padding-left:20px; line-height:1.5; }
+  a.pdf { display:block; text-align:center; text-decoration:none; margin-top:20px; padding:14px; border-radius:12px; background:var(--verm); color:#fff; font-weight:600; }
+  details { margin-top:16px; color:var(--cinza); } details p { white-space:pre-wrap; line-height:1.5; }
+  .passos .wrap { display:grid; grid-template-columns:repeat(3,1fr); gap:20px; padding-top:48px; padding-bottom:48px; }
+  .passo { border:1px solid var(--linha); border-radius:14px; padding:20px; }
+  .passo b { display:inline-flex; width:32px; height:32px; align-items:center; justify-content:center; background:var(--verm); color:#fff; border-radius:50%; margin-bottom:10px; }
+  .passo h3 { margin:0 0 6px; font-size:17px; } .passo p { margin:0; color:var(--cinza); line-height:1.5; }
+  footer { margin-top:auto; border-top:1px solid var(--linha); padding:20px 0; color:var(--cinza); font-size:13px; text-align:center; }
+  button.link { flex:none; min-width:0; padding:6px 14px; font-size:14px; border-radius:999px; background:var(--rosa); color:var(--verm); border:0; }
+  button.mini { flex:none; min-width:0; padding:6px 10px; font-size:13px; border-radius:8px; background:#fff; color:var(--cinza); border:1px solid var(--linha); margin:0; }
+  #res button { width:100%; margin-top:12px; }
+  #registro { display:none; } .card.lista #registro { display:block; } .card.lista #res, .card.lista #vazio { display:none !important; }
+  #registro h2 { margin:0 0 12px; font-size:20px; }
+  #busca { width:100%; font:inherit; padding:11px 14px; border:1px solid var(--linha); border-radius:10px; margin-bottom:6px; }
+  .item { display:flex; justify-content:space-between; align-items:center; gap:12px; padding:12px 0; border-bottom:1px solid var(--linha); cursor:pointer; }
+  .item b { display:block; } .item small { color:var(--cinza); }
+  @media (max-width:860px) { .hero { padding:32px 0 40px; } .hero .wrap, .passos .wrap { grid-template-columns:1fr; gap:24px; } }
+</style>
+</head>
+<body>
+<header><div class="wrap"><div class="logo">An<span>Fast</span></div><div><button id="abrir" class="link">Registro de pacientes (0)</button> <span class="tag">Protótipo</span></div></div></header>
 
-Reaproveita o que já existe: transcricao.py (Whisper) e relatorio.py (relatório + PDF).
+<section class="hero"><div class="wrap">
+  <div>
+    <h1>Agilizando consultas e <span>economizando tempo</span></h1>
+    <p class="sub">Grave a conversa entre médico e paciente e receba um rascunho de relatório no padrão SOAP, pronto para revisão e download em PDF.</p>
+    <div class="botoes">
+      <button id="btn" class="p">Gravar consulta</button>
+      <button id="exemplo" class="s">Testar com consulta de exemplo</button>
+    </div>
+    <div id="rec"><div id="tempo">00:00</div><div id="pt">● Gravando…</div></div>
+    <div id="status"></div>
+    <div id="erro"></div>
+    <div class="aviso">Protótipo de demonstração: use apenas conversas simuladas. Não grave dados de pacientes reais.</div>
+  </div>
 
-Rodar:   python -m uvicorn api:app --host 0.0.0.0 --port 8000
-Docs:    http://localhost:8000/docs   (tela interativa para testar sem o site)
-"""
-import os
-import re
-import shutil
-import tempfile
-import threading
-import time
-import uuid
-import wave
-from contextlib import asynccontextmanager
-from datetime import datetime
-from pathlib import Path
+  <div class="card" id="card">
+    <section id="res">
+      <h2 id="paciente"></h2>
+      <div class="meta" id="meta"></div>
+      <div class="meta">Rascunho gerado por IA, para revisão do médico.</div>
+      <div id="secoes"></div>
+      <button id="salvar" class="p">Salvar no registro</button>
+      <button id="voltar" class="s" style="display:none">← Voltar ao registro</button>
+      <a id="pdf" class="pdf" href="#">Baixar PDF</a>
+      <details><summary>Ver transcrição</summary><p id="transcricao"></p></details>
+    </section>
+    <div id="vazio">
+      <h2>Seu relatório aparece aqui</h2>
+      <p>Grave uma consulta ou use o exemplo para ver o resultado organizado em quatro partes.</p>
+      <div class="chips"><span>Subjetivo</span><span>Objetivo</span><span>Avaliação</span><span>Plano</span></div>
+      <div class="linhas"><div></div><div></div><div></div></div>
+    </div>
+    <div id="registro">
+      <h2>Registro de pacientes</h2>
+      <input id="busca" type="search" placeholder="Buscar paciente pelo nome">
+      <div id="itens"></div>
+      <button id="limpar" class="mini" style="margin-top:16px">Apagar todo o registro</button>
+      <p class="meta">Os dados ficam salvos apenas neste navegador.</p>
+    </div>
+  </div>
+</div></section>
 
-from fastapi import Body, FastAPI, File, HTTPException, Request, UploadFile
-from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
-from fastapi.staticfiles import StaticFiles
+<section class="passos"><div class="wrap">
+  <div class="passo"><b>1</b><h3>Grave a consulta</h3><p>Pelo microfone do navegador, ou use a consulta de exemplo sem permitir nada.</p></div>
+  <div class="passo"><b>2</b><h3>A IA transcreve</h3><p>A fala vira texto e a IA separa o que foi dito pelo paciente e pelo médico.</p></div>
+  <div class="passo"><b>3</b><h3>Revise e baixe</h3><p>O rascunho SOAP aparece na tela e pode ser baixado em PDF.</p></div>
+</div></section>
 
-from relatorio import CONSULTA_EXEMPLO, REPORTLAB_OK, gerar_relatorio
-from relatorio import _gerar_pdf as gerar_pdf
-from transcricao import obter_modelo, transcrever_audio
+<footer>AnFast · protótipo de demonstração · o relatório é um rascunho e deve ser revisado por um médico</footer>
 
-# ---------------------------------------------------------------------------
-# Configuração (ajuste aqui)
-# ---------------------------------------------------------------------------
-TAMANHO_MAX_MB = 15           # tamanho máximo do áudio enviado
-DURACAO_MAX_S = 180           # duração máxima (só é conferida em arquivos WAV)
-LIMITE_POR_HORA = 5           # consultas por visitante por hora
-LIMITE_DIARIO = 200           # consultas no total por dia (protege o gasto com a API)
-VALIDADE_PDF_MIN = 60         # depois disso o PDF é apagado do servidor
-EXTENSOES = {".wav", ".webm", ".ogg", ".mp3", ".m4a", ".mp4"}
+<script>
+const $ = id => document.getElementById(id);
+const LIMITE_S = 170;                       // a API aceita até 180 s
+const SECOES = [["subjetivo","Subjetivo"],["objetivo","Objetivo"],["avaliacao","Avaliação"],["plano","Plano"]];
+let gravador, trechos = [], fluxo, t0, relogio, gravando = false, atual = null;
 
-# Quais sites podem chamar a API. "*" libera todos (ok para o hackathon).
-ORIGENS = [o.strip() for o in os.getenv("ANFAST_ORIGENS", "*").split(",")]
+function status(t){ $("status").textContent = t; }
+function erro(t){ $("erro").textContent = t || ""; }
+function ocupado(v){ $("btn").disabled = v; $("exemplo").disabled = v; }
 
-PASTA_PDFS = Path(tempfile.gettempdir()) / "anfast_pdfs"
-PASTA_SITE = Path("site")     # se existir, o site é servido junto com a API (um link só)
-
-# ---------------------------------------------------------------------------
-# Relatório de exemplo (botão "Testar com consulta de exemplo": não usa Whisper nem a API paga)
-# ---------------------------------------------------------------------------
-EXEMPLO_RELATORIO = {
-    "paciente": "Paciente de exemplo",
-    "subjetivo": [
-        "Queixa: muita dor de garganta e um pouco de febre.",
-        "Início na quarta-feira.",
-        "Febre medida em casa ontem à noite: 38 °C.",
-        "Um pouco de coriza.",
-        "Nega tosse e falta de ar.",
-        "Medicamentos em uso: losartana 50 mg pela manhã, por causa da pressão.",
-        "Tomou dipirona ontem.",
-        "Alergia: penicilina (coceira pelo corpo todo).",
-    ],
-    "objetivo": [
-        "Garganta bem vermelha.",
-        "Amígdalas inchadas, sem placas.",
-        "Temperatura: 37,8 °C.",
-        "Pressão arterial: 120x80 mmHg.",
-    ],
-    "avaliacao": ["Hipótese: faringite viral."],
-    "plano": [
-        "Sem antibiótico no momento.",
-        "Dipirona 500 mg de 6 em 6 horas, se dor ou febre.",
-        "Beber bastante líquido e descansar.",
-        "Retornar se a febre passar de 3 dias ou piorar.",
-    ],
+// ---------- gravação ----------
+async function iniciar(){
+  erro(""); $("res").style.display = "none";
+  try { fluxo = await navigator.mediaDevices.getUserMedia({audio:true}); }
+  catch { erro("Não foi possível usar o microfone. Use a consulta de exemplo."); return; }
+  const tipo = ["audio/webm;codecs=opus","audio/webm","audio/mp4","audio/ogg"].find(t => MediaRecorder.isTypeSupported(t));
+  gravador = new MediaRecorder(fluxo, tipo ? {mimeType:tipo} : undefined);
+  trechos = [];
+  gravador.ondataavailable = e => e.data.size && trechos.push(e.data);
+  gravador.onstop = finalizar;
+  gravador.start();
+  gravando = true; t0 = Date.now();
+  $("btn").textContent = "Finalizar e gerar relatório"; $("exemplo").disabled = true;
+  $("rec").style.display = "block";
+  relogio = setInterval(() => {
+    const s = Math.floor((Date.now() - t0) / 1000);
+    $("tempo").textContent = String(Math.floor(s/60)).padStart(2,"0") + ":" + String(s%60).padStart(2,"0");
+    if (s >= LIMITE_S) parar();
+  }, 250);
+}
+function parar(){
+  if (!gravando) return;
+  gravando = false; clearInterval(relogio);
+  gravador.stop(); fluxo.getTracks().forEach(t => t.stop());
+  $("rec").style.display = "none";
+}
+async function finalizar(){
+  ocupado(true); $("btn").textContent = "Gravar consulta";
+  try {
+    status("Preparando o áudio…");
+    const wav = await paraWav16k(new Blob(trechos, {type: gravador.mimeType}));
+    status("Transcrevendo e gerando o relatório… isso pode levar alguns instantes.");
+    const fd = new FormData(); fd.append("audio", wav, "consulta.wav");
+    mostrar(await chamar("/consulta", {method:"POST", body:fd}));
+  } catch (e) { erro(e.message || "Algo deu errado."); status(""); }
+  ocupado(false);
 }
 
-# ---------------------------------------------------------------------------
-# Estado interno
-# ---------------------------------------------------------------------------
-_trava_whisper = threading.Lock()   # o Whisper atende uma consulta por vez (os outros esperam na fila)
-_trava_limites = threading.Lock()
-_acessos = {}                       # ip -> horários das últimas consultas
-_contagem_dia = {"dia": None, "n": 0}
+// ---------- converte o áudio do navegador para WAV 16 kHz mono ----------
+async function paraWav16k(blob){
+  const ctx = new (window.AudioContext || window.webkitAudioContext)();
+  const audio = await ctx.decodeAudioData(await blob.arrayBuffer());
+  ctx.close();
+  const off = new OfflineAudioContext(1, Math.max(1, Math.ceil(audio.duration * 16000)), 16000);
+  const src = off.createBufferSource(); src.buffer = audio; src.connect(off.destination); src.start();
+  return codificarWav((await off.startRendering()).getChannelData(0), 16000);
+}
+function codificarWav(f32, taxa){
+  const n = f32.length, b = new ArrayBuffer(44 + n*2), v = new DataView(b);
+  const txt = (o, s) => [...s].forEach((c, i) => v.setUint8(o+i, c.charCodeAt(0)));
+  txt(0,"RIFF"); v.setUint32(4, 36+n*2, true); txt(8,"WAVE"); txt(12,"fmt ");
+  v.setUint32(16,16,true); v.setUint16(20,1,true); v.setUint16(22,1,true);
+  v.setUint32(24,taxa,true); v.setUint32(28,taxa*2,true); v.setUint16(32,2,true); v.setUint16(34,16,true);
+  txt(36,"data"); v.setUint32(40, n*2, true);
+  for (let i = 0; i < n; i++){ const x = Math.max(-1, Math.min(1, f32[i])); v.setInt16(44+i*2, x < 0 ? x*0x8000 : x*0x7fff, true); }
+  return new Blob([b], {type:"audio/wav"});
+}
 
+// ---------- API ----------
+async function chamar(url, opcoes){
+  let r;
+  try { r = await fetch(url, opcoes); } catch { throw new Error("Não foi possível falar com o servidor."); }
+  const dados = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(dados.detail || "Erro no servidor (" + r.status + ").");
+  return dados;
+}
+async function usarExemplo(){
+  erro(""); $("res").style.display = "none"; ocupado(true); status("Carregando exemplo…");
+  try { mostrar(await chamar("/exemplo")); } catch (e) { erro(e.message); status(""); }
+  ocupado(false);
+}
 
-@asynccontextmanager
-async def ciclo_de_vida(app):
-    obter_modelo()   # carrega o Whisper ao ligar o servidor, para a 1ª consulta não esperar
-    yield
+// ---------- resultado (textContent: nunca interpreta o texto como HTML) ----------
+function mostrar(d, doRegistro){
+  atual = d; $("card").classList.remove("lista");
+  $("salvar").style.display = doRegistro ? "none" : "block"; $("voltar").style.display = doRegistro ? "block" : "none";
+  $("salvar").disabled = false; $("salvar").textContent = "Salvar no registro";
+  const r = d.relatorio;
+  $("paciente").textContent = "Paciente: " + (r.paciente || "Não informado");
+  const quando = new Date(d.gerado_em);
+  $("meta").textContent = quando.toLocaleDateString("pt-BR") + " às " + quando.toLocaleTimeString("pt-BR", {hour:"2-digit", minute:"2-digit"}) + (d.exemplo ? " · consulta de exemplo" : "");
+  const alvo = $("secoes"); alvo.replaceChildren();
+  for (const [chave, titulo] of SECOES){
+    const sec = document.createElement("div"); sec.className = "sec";
+    const h = document.createElement("h3"); h.textContent = titulo;
+    const ul = document.createElement("ul");
+    for (const item of r[chave] || []){ const li = document.createElement("li"); li.textContent = item; ul.append(li); }
+    sec.append(h, ul); alvo.append(sec);
+  }
+  $("transcricao").textContent = d.transcricao.texto;
+  status(""); $("res").style.display = "block";
+  $("res").scrollIntoView({behavior:"smooth"});
+}
 
+// ---------- baixar PDF (sempre gerado na hora pela API, sem custo) ----------
+$("pdf").onclick = async e => {
+  e.preventDefault(); erro("");
+  try {
+    const d = await chamar("/pdf", {method:"POST", headers:{"Content-Type":"application/json"},
+      body: JSON.stringify({relatorio: atual.relatorio, gerado_em: atual.gerado_em})});
+    const a = document.createElement("a"); a.href = d.pdf_url; a.click();
+  } catch (err) { erro(err.message); }
+};
 
-app = FastAPI(title="AnFast API", lifespan=ciclo_de_vida)
+// ---------- registro de pacientes (fica só no navegador) ----------
+const CHAVE = "anfast_registro";
+const norm = t => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+function lerRegistro(){ try { return JSON.parse(localStorage.getItem(CHAVE)) || []; } catch { return []; } }
+function gravarRegistro(l){
+  try { localStorage.setItem(CHAVE, JSON.stringify(l)); return true; }
+  catch { erro("Não foi possível salvar neste navegador."); return false; }
+}
+function contar(){ $("abrir").textContent = "Registro de pacientes (" + lerRegistro().length + ")"; }
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=ORIGENS,
-    allow_methods=["GET", "POST"],
-    allow_headers=["*"],
-)
+function salvarNoRegistro(){
+  const nome = (prompt("Nome do paciente (confirme ou corrija):", atual.relatorio.paciente || "") || "").trim();
+  if (!nome) return;
+  const lista = lerRegistro();
+  lista.unshift({id: Date.now().toString(36), nome, gerado_em: atual.gerado_em,
+                 relatorio: {...atual.relatorio, paciente: nome}, transcricao: atual.transcricao.texto});
+  if (!gravarRegistro(lista)) return;
+  $("salvar").textContent = "Salvo no registro ✓"; $("salvar").disabled = true; contar();
+}
+function abrirRegistro(){
+  if ($("card").classList.contains("lista")){ $("card").classList.remove("lista"); return; }
+  $("busca").value = ""; $("card").classList.add("lista"); listar();
+}
+function listar(){
+  const termo = norm($("busca").value.trim());
+  const lista = lerRegistro().filter(p => norm(p.nome).includes(termo));
+  const alvo = $("itens"); alvo.replaceChildren();
+  if (!lista.length){
+    const v = document.createElement("p"); v.className = "meta";
+    v.textContent = termo ? "Nenhum paciente encontrado." : "Nenhum paciente salvo ainda.";
+    alvo.append(v); return;
+  }
+  for (const p of lista){
+    const linha = document.createElement("div"); linha.className = "item";
+    const info = document.createElement("div");
+    const nome = document.createElement("b"); nome.textContent = p.nome;
+    const data = document.createElement("small");
+    data.textContent = new Date(p.gerado_em).toLocaleString("pt-BR", {dateStyle:"short", timeStyle:"short"});
+    info.append(nome, data);
+    const apagar = document.createElement("button"); apagar.className = "mini"; apagar.textContent = "Apagar";
+    apagar.onclick = e => {
+      e.stopPropagation();
+      if (confirm("Apagar " + p.nome + " do registro?")){ gravarRegistro(lerRegistro().filter(x => x.id !== p.id)); contar(); listar(); }
+    };
+    linha.onclick = () => mostrar({relatorio:p.relatorio, gerado_em:p.gerado_em, transcricao:{texto:p.transcricao}}, true);
+    linha.append(info, apagar); alvo.append(linha);
+  }
+}
+$("abrir").onclick = abrirRegistro; $("voltar").onclick = abrirRegistro;
+$("salvar").onclick = salvarNoRegistro; $("busca").oninput = listar;
+$("limpar").onclick = () => { if (confirm("Apagar todos os pacientes do registro?")){ gravarRegistro([]); contar(); listar(); } };
+contar();
 
-
-# ---------------------------------------------------------------------------
-# Funções auxiliares
-# ---------------------------------------------------------------------------
-def _ip(request):
-    encaminhado = request.headers.get("x-forwarded-for")
-    if encaminhado:
-        return encaminhado.split(",")[0].strip()
-    return request.client.host if request.client else "desconhecido"
-
-
-def _verificar_limites(ip):
-    """Trava de custo: limite por visitante (por hora) e limite total (por dia)."""
-    agora = time.time()
-    hoje = datetime.now().date()
-
-    with _trava_limites:
-        if _contagem_dia["dia"] != hoje:
-            _contagem_dia["dia"] = hoje
-            _contagem_dia["n"] = 0
-
-        if _contagem_dia["n"] >= LIMITE_DIARIO:
-            raise HTTPException(
-                429,
-                "O limite diário de consultas do protótipo foi atingido. "
-                "Use o botão de consulta de exemplo.",
-            )
-
-        recentes = [t for t in _acessos.get(ip, []) if agora - t < 3600]
-        if len(recentes) >= LIMITE_POR_HORA:
-            raise HTTPException(
-                429,
-                f"Limite de {LIMITE_POR_HORA} consultas por hora atingido. "
-                "Tente mais tarde ou use a consulta de exemplo.",
-            )
-
-        recentes.append(agora)
-        _acessos[ip] = recentes
-        _contagem_dia["n"] += 1
-
-
-def _duracao_wav(caminho):
-    try:
-        with wave.open(str(caminho), "rb") as wf:
-            return wf.getnframes() / wf.getframerate()
-    except (wave.Error, EOFError, ZeroDivisionError):
-        return None
-
-
-def _limpar_pdfs_antigos():
-    limite = time.time() - VALIDADE_PDF_MIN * 60
-    for arquivo in PASTA_PDFS.glob("*.pdf"):
-        try:
-            if arquivo.stat().st_mtime < limite:
-                arquivo.unlink()
-        except OSError:
-            pass
-
-
-def _salvar_pdf(relatorio_dict, agora=None):
-    """Gera o PDF numa pasta temporária e devolve o id para baixar depois."""
-    if not REPORTLAB_OK:
-        raise HTTPException(500, "O servidor não tem a biblioteca reportlab instalada.")
-    PASTA_PDFS.mkdir(exist_ok=True)
-    _limpar_pdfs_antigos()
-    id_pdf = uuid.uuid4().hex
-    gerar_pdf(relatorio_dict, PASTA_PDFS / f"{id_pdf}.pdf", None, agora)
-    return id_pdf
-
-
-def _resposta(id_pdf, transcricao, relatorio_dict, exemplo=False):
-    return {
-        "id": id_pdf,
-        "exemplo": exemplo,
-        "gerado_em": datetime.now().isoformat(timespec="seconds"),
-        "transcricao": transcricao,      # {"texto": "...", "segmentos": [{"inicio", "fim", "texto"}]}
-        "relatorio": relatorio_dict,     # {"paciente", "subjetivo", "objetivo", "avaliacao", "plano"}
-        "pdf_url": f"/pdf/{id_pdf}",
-    }
-
-
-# ---------------------------------------------------------------------------
-# Rotas
-# ---------------------------------------------------------------------------
-@app.get("/saude")
-def saude():
-    """Confere se o servidor está de pé e configurado (não mostra a chave)."""
-    return {
-        "status": "ok",
-        "chave_api_definida": bool(os.getenv("ANTHROPIC_API_KEY")),
-        "pdf_disponivel": REPORTLAB_OK,
-    }
-
-
-@app.get("/exemplo")
-def exemplo():
-    """Relatório de exemplo, sem gastar API. Serve para o botão 'Testar com consulta de exemplo'."""
-    id_pdf = _salvar_pdf(EXEMPLO_RELATORIO)
-    transcricao = {"texto": CONSULTA_EXEMPLO, "segmentos": []}
-    return _resposta(id_pdf, transcricao, EXEMPLO_RELATORIO, exemplo=True)
-
-
-@app.post("/consulta")
-def consulta(request: Request, audio: UploadFile = File(...)):
-    """Recebe o áudio, transcreve, gera o relatório SOAP e o PDF."""
-    extensao = Path(audio.filename or "").suffix.lower()
-    if extensao not in EXTENSOES:
-        raise HTTPException(
-            415, f"Formato de áudio não aceito. Use: {', '.join(sorted(EXTENSOES))}."
-        )
-
-    _verificar_limites(_ip(request))
-
-    # O áudio fica numa pasta temporária e é apagado no final, qualquer que seja o resultado
-    pasta = Path(tempfile.mkdtemp(prefix="anfast_"))
-    try:
-        caminho = pasta / f"audio{extensao}"
-        tamanho = 0
-        with open(caminho, "wb") as destino:
-            while True:
-                bloco = audio.file.read(1024 * 1024)
-                if not bloco:
-                    break
-                tamanho += len(bloco)
-                if tamanho > TAMANHO_MAX_MB * 1024 * 1024:
-                    raise HTTPException(413, f"Áudio acima do limite de {TAMANHO_MAX_MB} MB.")
-                destino.write(bloco)
-
-        if extensao == ".wav":
-            duracao = _duracao_wav(caminho)
-            if duracao and duracao > DURACAO_MAX_S:
-                raise HTTPException(
-                    413, f"Áudio muito longo. O limite é {DURACAO_MAX_S} segundos."
-                )
-
-        try:
-            with _trava_whisper:
-                transcricao = transcrever_audio(caminho)
-        except Exception:
-            raise HTTPException(
-                422, "Não foi possível ler o áudio. Envie um WAV 16 kHz mono."
-            )
-
-        if not transcricao or not transcricao["texto"]:
-            raise HTTPException(422, "Nenhuma fala detectada no áudio.")
-
-        relatorio_dict = gerar_relatorio(transcricao)
-        if relatorio_dict is None:
-            raise HTTPException(502, "Não foi possível gerar o relatório. Tente novamente.")
-
-        id_pdf = _salvar_pdf(relatorio_dict)
-    finally:
-        shutil.rmtree(pasta, ignore_errors=True)
-
-    return _resposta(id_pdf, transcricao, relatorio_dict)
-
-
-def _limpar_relatorio(dados):
-    """Confere e limita o relatório recebido do site (tamanho e formato)."""
-    if not isinstance(dados, dict):
-        raise HTTPException(422, "Relatório inválido.")
-    paciente = str(dados.get("paciente") or "").strip()[:120]
-    limpo = {"paciente": paciente or None}
-    for chave in ("subjetivo", "objetivo", "avaliacao", "plano"):
-        itens = dados.get(chave)
-        itens = itens if isinstance(itens, list) else []
-        limpo[chave] = [str(i).strip()[:500] for i in itens[:30] if str(i).strip()] or ["Não informado"]
-    return limpo
-
-
-@app.post("/pdf")
-def pdf_de_relatorio(corpo: dict = Body(...)):
-    """Gera o PDF de um relatório que já existe (registro de pacientes). Não usa Whisper nem a API paga."""
-    relatorio_dict = _limpar_relatorio(corpo.get("relatorio"))
-    try:
-        agora = datetime.fromisoformat(str(corpo.get("gerado_em")))
-    except ValueError:
-        agora = None
-    return {"pdf_url": f"/pdf/{_salvar_pdf(relatorio_dict, agora)}"}
-
-
-@app.get("/pdf/{id_pdf}")
-def baixar_pdf(id_pdf: str):
-    """Baixa o PDF de um relatório gerado (fica disponível por um tempo limitado)."""
-    if not re.fullmatch(r"[0-9a-f]{32}", id_pdf):
-        raise HTTPException(404, "PDF não encontrado.")
-    caminho = PASTA_PDFS / f"{id_pdf}.pdf"
-    if not caminho.exists():
-        raise HTTPException(404, "PDF não encontrado ou expirado.")
-    return FileResponse(caminho, media_type="application/pdf", filename="relatorio_consulta.pdf")
-
-
-# O site fica por último, para não "esconder" as rotas da API
-if PASTA_SITE.is_dir():
-    app.mount("/", StaticFiles(directory=PASTA_SITE, html=True), name="site")
+$("btn").onclick = () => gravando ? parar() : iniciar();
+$("exemplo").onclick = usarExemplo;
+</script>
+</body>
+</html>
